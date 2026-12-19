@@ -1,16 +1,15 @@
 /**
- * MediaX Downloader Workflow Controller
- * Handles URL validation, Paste, Analyze, Format/Quality selection,
- * and real SSE/polling job progress + file retrieval.
- * Completely independent from theme logic.
+ * MediaX Client-Side Downloader & Converter Controller
+ * Handles URL validation, clipboard paste, local file opening / drag-and-drop,
+ * format/quality selection, real FFmpeg WASM / fetch progress, cancellation, and Blob memory cleanup.
  */
 
 import {
-  analyzeMediaUrl,
-  getJobFileDownloadUrl,
-  startDownloadJob,
-  subscribeJobProgress,
-} from "./api.js";
+  ProcessingCancelledError,
+  cancelActiveProcessing,
+  processMediaClientSide,
+} from "./ffmpegEngine.js";
+import { inspectMediaUrl, probeLocalFile } from "./mediaProbe.js";
 import {
   createCustomDropdown,
   formatBytes,
@@ -19,26 +18,11 @@ import {
   formatSpeed,
   showToast,
 } from "./ui.js";
-
-function validateClientUrl(raw) {
-  const value = (raw || "").trim();
-  if (!value) {
-    return { ok: false, error: "Please paste or enter a media URL first." };
-  }
-  let parsed;
-  try {
-    parsed = new URL(value);
-  } catch {
-    return { ok: false, error: "That doesn't look like a valid URL. Include https:// or http://." };
-  }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    return { ok: false, error: "Only http:// and https:// URLs are supported." };
-  }
-  return { ok: true, url: value };
-}
+import { UrlValidationError, validateMediaUrl } from "./validators.js";
 
 export function initDownloader() {
   const form = document.getElementById("analyzeForm");
+  const inputDropZone = document.getElementById("inputDropZone");
   const urlBar = document.getElementById("urlBar");
   const urlInput = document.getElementById("mediaUrlInput");
   const clearUrlBtn = document.getElementById("clearUrlBtn");
@@ -47,6 +31,8 @@ export function initDownloader() {
   const analyzeSpinner = document.getElementById("analyzeSpinner");
   const analyzeBtnLabel = document.getElementById("analyzeBtnLabel");
   const authorizedCheckbox = document.getElementById("authorizedCheckbox");
+  const chooseLocalFileBtn = document.getElementById("chooseLocalFileBtn");
+  const localFileInput = document.getElementById("localFileInput");
 
   const inlineError = document.getElementById("urlInlineError");
   const inlineErrorText = document.getElementById("urlInlineErrorText");
@@ -60,6 +46,9 @@ export function initDownloader() {
   const mediaResolutionSummary = document.getElementById("mediaResolutionSummary");
   const mediaTitle = document.getElementById("mediaTitle");
   const mediaAuthor = document.getElementById("mediaAuthor");
+  const sourceLimitationBanner = document.getElementById("sourceLimitationBanner");
+  const sourceLimitationText = document.getElementById("sourceLimitationText");
+  const conversionConfigSection = document.getElementById("conversionConfigSection");
 
   const modeVideoBtn = document.getElementById("modeVideoBtn");
   const modeAudioBtn = document.getElementById("modeAudioBtn");
@@ -71,6 +60,7 @@ export function initDownloader() {
   const progressPanel = document.getElementById("progressPanel");
   const progressStageText = document.getElementById("progressStageText");
   const progressPercentText = document.getElementById("progressPercentText");
+  const cancelJobBtn = document.getElementById("cancelJobBtn");
   const progressBar = document.getElementById("progressBar");
   const progressFill = document.getElementById("progressFill");
   const progressBytesText = document.getElementById("progressBytesText");
@@ -81,12 +71,16 @@ export function initDownloader() {
 
   let currentMedia = null;
   let activeMode = "video";
-  let stopJobSubscription = null;
   let isAnalyzing = false;
-  let isDownloading = false;
+  let isProcessing = false;
+  let activeDownloadBlobUrl = null;
+  let selectedQualityMeta = null;
 
   const qualityDropdown = createCustomDropdown(document.getElementById("qualityDropdown"), {
-    onChange: () => updateDownloadButtonLabel(),
+    onChange: (selected) => {
+      selectedQualityMeta = selected;
+      updateDownloadButtonLabel();
+    },
   });
 
   const formatDropdown = createCustomDropdown(document.getElementById("formatDropdown"), {
@@ -95,6 +89,14 @@ export function initDownloader() {
       updateDownloadButtonLabel();
     },
   });
+
+  function revokeActiveBlobUrl() {
+    if (activeDownloadBlobUrl) {
+      URL.revokeObjectURL(activeDownloadBlobUrl);
+      activeDownloadBlobUrl = null;
+    }
+    saveFileLink.removeAttribute("href");
+  }
 
   function showInlineError(message) {
     if (!message) {
@@ -116,6 +118,7 @@ export function initDownloader() {
     isAnalyzing = busy;
     analyzeBtn.disabled = busy;
     pasteBtn.disabled = busy;
+    chooseLocalFileBtn.disabled = busy;
     urlInput.readOnly = busy;
     analyzeSpinner.hidden = !busy;
     analyzeBtnLabel.textContent = busy ? "Analyzing…" : "Analyze";
@@ -125,32 +128,42 @@ export function initDownloader() {
     }
   }
 
-  function setDownloadingState(busy) {
-    isDownloading = busy;
-    downloadBtn.disabled = busy;
-    modeVideoBtn.disabled = busy || !(currentMedia?.formats?.has_video);
-    modeAudioBtn.disabled = busy || !(currentMedia?.formats?.has_audio);
+  function setProcessingState(busy) {
+    isProcessing = busy;
+    downloadBtn.disabled = busy || !currentMedia?.downloadable;
+    analyzeBtn.disabled = busy;
+    chooseLocalFileBtn.disabled = busy;
+    modeVideoBtn.disabled = busy || !(currentMedia?.formats?.hasVideo);
+    modeAudioBtn.disabled = busy || !(currentMedia?.formats?.hasAudio);
     formatDropdown.setDisabled(busy);
     qualityDropdown.setDisabled(busy);
     downloadSpinner.hidden = !busy;
     downloadIcon.hidden = busy;
+    cancelJobBtn.hidden = !busy;
     updateDownloadButtonLabel();
   }
 
   function updateDownloadButtonLabel() {
-    if (isDownloading) {
+    if (isProcessing) {
       downloadBtnText.textContent = "Processing…";
       return;
     }
     const fmt = formatDropdown.getValue();
-    downloadBtnText.textContent = fmt ? `Download ${fmt}` : "Download";
+    if (!fmt) {
+      downloadBtnText.textContent = "Download";
+      return;
+    }
+    const isLocal = currentMedia?.sourceType === "local";
+    const sameAsSource = (currentMedia?.sourceExtension || "").toUpperCase() === fmt;
+    if (isLocal) {
+      downloadBtnText.textContent = sameAsSource ? `Export ${fmt}` : `Convert to ${fmt}`;
+    } else {
+      downloadBtnText.textContent = sameAsSource ? `Download ${fmt}` : `Convert & Download ${fmt}`;
+    }
   }
 
   function resetProgressPanel() {
-    if (stopJobSubscription) {
-      stopJobSubscription();
-      stopJobSubscription = null;
-    }
+    revokeActiveBlobUrl();
     progressPanel.hidden = true;
     progressPanel.setAttribute("data-state", "queued");
     progressFill.style.width = "0%";
@@ -160,6 +173,7 @@ export function initDownloader() {
     progressBytesText.textContent = "—";
     progressSpeedEtaText.textContent = "";
     completedActions.hidden = true;
+    cancelJobBtn.hidden = true;
   }
 
   function syncFormatOptionsForMode(mode) {
@@ -170,7 +184,10 @@ export function initDownloader() {
       label: item.format,
       qualities: item.qualities || [],
     }));
-    const preferred = mode === "video" ? "MP4" : "MP3";
+    const sourceExt = (currentMedia.sourceExtension || "").toUpperCase();
+    const preferred =
+      options.find((o) => o.value === sourceExt)?.value ||
+      (mode === "video" ? "MP4" : "MP3");
     formatDropdown.setOptions(options, preferred);
     syncQualityOptions(formatDropdown.getValue());
     updateDownloadButtonLabel();
@@ -183,14 +200,16 @@ export function initDownloader() {
     const qualities = (match?.qualities || []).map((q) => ({
       value: q.value,
       label: q.label,
+      isOriginal: Boolean(q.isOriginal),
     }));
     qualityDropdown.setOptions(qualities);
+    selectedQualityMeta = qualities[0] || null;
   }
 
   function setMode(mode) {
     if (!currentMedia?.formats) return;
-    if (mode === "video" && !currentMedia.formats.has_video) return;
-    if (mode === "audio" && !currentMedia.formats.has_audio) return;
+    if (mode === "video" && !currentMedia.formats.hasVideo) return;
+    if (mode === "audio" && !currentMedia.formats.hasAudio) return;
 
     activeMode = mode;
     modeVideoBtn.setAttribute("aria-pressed", String(mode === "video"));
@@ -203,8 +222,15 @@ export function initDownloader() {
     resetProgressPanel();
 
     mediaTitle.textContent = data.title || "Untitled Media";
-    mediaAuthor.textContent = data.author || "Authorised source";
-    mediaSourceBadge.textContent = data.source_type === "youtube" ? "YouTube" : "Direct Media";
+    mediaAuthor.textContent = data.author || "Media source";
+
+    if (data.sourceType === "youtube") {
+      mediaSourceBadge.textContent = "YouTube Metadata";
+    } else if (data.sourceType === "local") {
+      mediaSourceBadge.textContent = "Local File";
+    } else {
+      mediaSourceBadge.textContent = "Direct CORS Media";
+    }
 
     const durationStr = formatDuration(data.duration);
     if (durationStr) {
@@ -232,78 +258,99 @@ export function initDownloader() {
 
     const videoFormats = data.formats?.video || [];
     const topVideoQuality = videoFormats[0]?.qualities?.[0]?.label;
-    if (data.formats?.has_video && topVideoQuality) {
-      mediaResolutionSummary.textContent = `Max ${topVideoQuality}`;
-    } else if (data.formats?.has_audio) {
+    if (data.height) {
+      mediaResolutionSummary.textContent = `${data.width}×${data.height}`;
+    } else if (data.formats?.hasVideo && topVideoQuality) {
+      mediaResolutionSummary.textContent = topVideoQuality;
+    } else if (data.fileSize) {
+      mediaResolutionSummary.textContent = formatBytes(data.fileSize);
+    } else if (data.formats?.hasAudio) {
       mediaResolutionSummary.textContent = "Audio stream";
     } else {
-      mediaResolutionSummary.textContent = "Verified";
+      mediaResolutionSummary.textContent = "Metadata only";
     }
 
-    modeVideoBtn.disabled = !data.formats?.has_video;
-    modeAudioBtn.disabled = !data.formats?.has_audio;
+    if (data.limitationNote) {
+      sourceLimitationText.textContent = data.limitationNote;
+      sourceLimitationBanner.hidden = false;
+    } else {
+      sourceLimitationText.textContent = "";
+      sourceLimitationBanner.hidden = true;
+    }
 
-    const initialMode = data.formats?.has_video ? "video" : "audio";
-    setMode(initialMode);
-    setDownloadingState(false);
+    const canConvertOrDownload = Boolean(data.downloadable && (data.formats?.hasVideo || data.formats?.hasAudio));
+    conversionConfigSection.hidden = !canConvertOrDownload;
+    downloadBtn.hidden = !canConvertOrDownload;
 
+    if (canConvertOrDownload) {
+      modeVideoBtn.disabled = !data.formats.hasVideo;
+      modeAudioBtn.disabled = !data.formats.hasAudio;
+      const initialMode = data.formats.hasVideo ? "video" : "audio";
+      setMode(initialMode);
+    }
+
+    setProcessingState(false);
     resultCard.hidden = false;
   }
 
-  function renderJobUpdate(job) {
+  function renderProgressUpdate(update) {
     progressPanel.hidden = false;
-    progressPanel.setAttribute("data-state", job.status || "queued");
+    const state = update.stage === "loading" ? "downloading" : update.stage || "queued";
+    progressPanel.setAttribute("data-state", state);
 
-    const pct = Math.max(0, Math.min(100, Number(job.progress || 0)));
+    const pct = Math.max(0, Math.min(100, Number(update.progress || 0)));
     const pctRounded = Math.round(pct);
     progressFill.style.width = `${pct}%`;
     progressBar.setAttribute("aria-valuenow", String(pctRounded));
     progressPercentText.textContent = `${pctRounded}%`;
-    progressStageText.textContent = job.message || "Processing…";
+    progressStageText.textContent = update.message || "Processing…";
 
-    if (job.downloaded_bytes && job.total_bytes) {
-      progressBytesText.textContent = `${formatBytes(job.downloaded_bytes)} / ${formatBytes(job.total_bytes)}`;
-    } else if (job.downloaded_bytes) {
-      progressBytesText.textContent = `${formatBytes(job.downloaded_bytes)} transferred`;
-    } else if (job.file_size) {
-      progressBytesText.textContent = `Output: ${formatBytes(job.file_size)}`;
+    if (update.downloadedBytes && update.totalBytes) {
+      progressBytesText.textContent = `${formatBytes(update.downloadedBytes)} / ${formatBytes(update.totalBytes)}`;
+    } else if (update.downloadedBytes) {
+      progressBytesText.textContent = `${formatBytes(update.downloadedBytes)} transferred`;
+    } else if (update.fileSize) {
+      progressBytesText.textContent = `Output: ${formatBytes(update.fileSize)}`;
     } else {
-      progressBytesText.textContent = job.status === "converting" ? "Transcoding via FFmpeg" : "Initializing stream";
+      progressBytesText.textContent =
+        update.stage === "converting" ? "FFmpeg WebAssembly processing" : "Preparing stream";
     }
 
     const metaParts = [];
-    if (job.speed_bps) metaParts.push(formatSpeed(job.speed_bps));
-    if (job.eta_seconds !== null && job.eta_seconds !== undefined) metaParts.push(formatEta(job.eta_seconds));
+    if (update.speedBps) metaParts.push(formatSpeed(update.speedBps));
+    if (update.etaSeconds !== null && update.etaSeconds !== undefined) metaParts.push(formatEta(update.etaSeconds));
     progressSpeedEtaText.textContent = metaParts.join(" · ");
+  }
 
-    if (job.status === "completed") {
-      setDownloadingState(false);
-      const downloadUrl = getJobFileDownloadUrl(job.job_id);
-      saveFileLink.href = downloadUrl;
-      saveFileLink.setAttribute("rel", "noopener noreferrer");
-      saveFileLink.setAttribute("download", job.file_name || "mediax-download");
-      completedFileMeta.textContent = `${job.file_name || "File ready"} (${formatBytes(job.file_size || 0)})`;
-      completedActions.hidden = false;
-      showToast(`${job.file_name || "Media"} is ready.`, "success");
+  async function handleLocalFile(file) {
+    if (!file || isAnalyzing || isProcessing) return;
+    if (!authorizedCheckbox.checked) {
+      const msg = "Please confirm that you own or are authorised to process this media.";
+      showInlineError(msg);
+      showToast(msg, "warning");
+      return;
+    }
 
-      // Trigger browser save automatically once completed
-      const tempAnchor = document.createElement("a");
-      tempAnchor.href = downloadUrl;
-      tempAnchor.rel = "noopener noreferrer";
-      tempAnchor.download = job.file_name || "mediax-download";
-      tempAnchor.style.display = "none";
-      document.body.appendChild(tempAnchor);
-      tempAnchor.click();
-      tempAnchor.remove();
-    } else if (job.status === "failed") {
-      setDownloadingState(false);
-      completedActions.hidden = true;
-      const errMsg = job.error || "Media processing failed.";
-      showToast(errMsg, "error", 6000);
+    showInlineError("");
+    resetProgressPanel();
+    setAnalyzingState(true);
+
+    try {
+      const data = await probeLocalFile(file);
+      urlInput.value = file.name;
+      updateClearButton();
+      renderMediaResult(data);
+      showToast(`Loaded "${file.name}" locally.`, "success", 2400);
+    } catch (err) {
+      const msg = err?.message || "Could not inspect the selected file.";
+      showInlineError(msg);
+      showToast(msg, "error", 5000);
+    } finally {
+      setAnalyzingState(false);
     }
   }
 
-  // Event Listeners
+  // URL Input Events
   urlInput.addEventListener("input", () => {
     updateClearButton();
     if (!inlineError.hidden) showInlineError("");
@@ -311,6 +358,7 @@ export function initDownloader() {
 
   clearUrlBtn.addEventListener("click", () => {
     urlInput.value = "";
+    localFileInput.value = "";
     updateClearButton();
     showInlineError("");
     urlInput.focus();
@@ -339,21 +387,59 @@ export function initDownloader() {
     }
   });
 
+  chooseLocalFileBtn.addEventListener("click", () => {
+    localFileInput.value = "";
+    localFileInput.click();
+  });
+
+  localFileInput.addEventListener("change", (e) => {
+    const file = e.target.files?.[0];
+    if (file) handleLocalFile(file);
+  });
+
+  // Drag & Drop support on the input card
+  ["dragenter", "dragover"].forEach((evtName) => {
+    inputDropZone.addEventListener(evtName, (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!isAnalyzing && !isProcessing) {
+        inputDropZone.classList.add("is-dragover");
+      }
+    });
+  });
+
+  ["dragleave", "drop"].forEach((evtName) => {
+    inputDropZone.addEventListener(evtName, (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      inputDropZone.classList.remove("is-dragover");
+    });
+  });
+
+  inputDropZone.addEventListener("drop", (e) => {
+    const file = e.dataTransfer?.files?.[0];
+    if (file) handleLocalFile(file);
+  });
+
+  // Form Submission (Analyze URL)
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
-    if (isAnalyzing || isDownloading) return;
+    if (isAnalyzing || isProcessing) return;
 
-    const check = validateClientUrl(urlInput.value);
-    if (!check.ok) {
-      showInlineError(check.error);
-      showToast(check.error, "error");
+    if (!authorizedCheckbox.checked) {
+      const msg = "Please confirm that you own or are authorised to process this media.";
+      showInlineError(msg);
+      showToast(msg, "warning");
       return;
     }
 
-    if (!authorizedCheckbox.checked) {
-      const msg = "Please confirm that you own or are authorised to download this media.";
+    let validated;
+    try {
+      validated = validateMediaUrl(urlInput.value);
+    } catch (err) {
+      const msg = err instanceof UrlValidationError ? err.message : "Invalid URL.";
       showInlineError(msg);
-      showToast(msg, "warning");
+      showToast(msg, "error");
       return;
     }
 
@@ -362,10 +448,10 @@ export function initDownloader() {
     setAnalyzingState(true);
 
     try {
-      const data = await analyzeMediaUrl(check.url, true);
+      const data = await inspectMediaUrl(validated);
       renderMediaResult(data);
     } catch (err) {
-      const msg = err?.message || "Failed to analyze media URL.";
+      const msg = err?.message || "Failed to inspect media URL.";
       showInlineError(msg);
       showToast(msg, "error", 5500);
     } finally {
@@ -376,10 +462,19 @@ export function initDownloader() {
   modeVideoBtn.addEventListener("click", () => setMode("video"));
   modeAudioBtn.addEventListener("click", () => setMode("audio"));
 
+  cancelJobBtn.addEventListener("click", () => {
+    cancelActiveProcessing();
+    setProcessingState(false);
+    progressPanel.setAttribute("data-state", "failed");
+    progressStageText.textContent = "Processing cancelled.";
+    progressSpeedEtaText.textContent = "";
+    showToast("Processing cancelled.", "warning", 2800);
+  });
+
   downloadBtn.addEventListener("click", async () => {
-    if (!currentMedia || isDownloading || isAnalyzing) return;
+    if (!currentMedia || !currentMedia.downloadable || isProcessing || isAnalyzing) return;
     if (!authorizedCheckbox.checked) {
-      const msg = "Please confirm download authorisation before continuing.";
+      const msg = "Please confirm authorisation before continuing.";
       showInlineError(msg);
       showToast(msg, "warning");
       return;
@@ -393,33 +488,55 @@ export function initDownloader() {
     }
 
     resetProgressPanel();
-    setDownloadingState(true);
+    setProcessingState(true);
     progressPanel.hidden = false;
-    progressStageText.textContent = "Starting job…";
+    renderProgressUpdate({
+      stage: "downloading",
+      progress: 1,
+      message: "Preparing browser processor…",
+    });
 
     try {
-      const job = await startDownloadJob({
-        url: currentMedia.source_url || urlInput.value.trim(),
-        format,
-        quality: quality || "best",
-        authorized: true,
+      const result = await processMediaClientSide({
+        media: currentMedia,
+        targetFormat: format,
+        quality: quality || "source",
+        isOriginalQuality: Boolean(selectedQualityMeta?.isOriginal),
+        onUpdate: (update) => renderProgressUpdate(update),
       });
 
-      renderJobUpdate(job);
-      stopJobSubscription = subscribeJobProgress(job.job_id, {
-        onUpdate: (nextState) => renderJobUpdate(nextState),
-        onError: (err) => {
-          setDownloadingState(false);
-          progressPanel.setAttribute("data-state", "failed");
-          progressStageText.textContent = err?.message || "Lost connection to job stream.";
-          showToast(progressStageText.textContent, "error");
-        },
-      });
+      revokeActiveBlobUrl();
+      activeDownloadBlobUrl = URL.createObjectURL(result.blob);
+
+      saveFileLink.href = activeDownloadBlobUrl;
+      saveFileLink.setAttribute("download", result.fileName);
+      completedFileMeta.textContent = `${result.fileName} (${formatBytes(result.blob.size)})`;
+      completedActions.hidden = false;
+      setProcessingState(false);
+      showToast(`${result.fileName} is ready.`, "success");
+
+      const tempAnchor = document.createElement("a");
+      tempAnchor.href = activeDownloadBlobUrl;
+      tempAnchor.download = result.fileName;
+      tempAnchor.style.display = "none";
+      document.body.appendChild(tempAnchor);
+      tempAnchor.click();
+      tempAnchor.remove();
     } catch (err) {
-      setDownloadingState(false);
-      progressPanel.hidden = true;
-      const msg = err?.message || "Could not start download job.";
-      showToast(msg, "error", 5500);
+      setProcessingState(false);
+      if (err instanceof ProcessingCancelledError) {
+        return;
+      }
+      progressPanel.setAttribute("data-state", "failed");
+      const msg = err?.message || "Media processing failed.";
+      progressStageText.textContent = msg;
+      completedActions.hidden = true;
+      showToast(msg, "error", 6000);
     }
+  });
+
+  window.addEventListener("beforeunload", () => {
+    cancelActiveProcessing();
+    revokeActiveBlobUrl();
   });
 }

@@ -208,6 +208,87 @@ button {
   background-color: var(--status-warning);
 }
 
+.input-card.is-dragover {
+  box-shadow: var(--focus-ring), var(--shadow-card);
+  background-color: var(--bg-surface-hover);
+}
+
+.btn-link-subtle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-pill);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 500;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.btn-link-subtle:hover {
+  background-color: var(--bg-pill-hover);
+  border-color: var(--border-default);
+  color: var(--text-primary);
+}
+
+.limitation-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background-color: var(--status-warning-bg);
+  border: 1px solid var(--status-warning-border);
+  color: var(--text-primary);
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+.limitation-banner svg {
+  color: var(--status-warning);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.limitation-banner[hidden] {
+  display: none;
+}
+
+.progress-header-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.btn-cancel-inline {
+  padding: 3px 9px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-default);
+  background-color: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 500;
+  transition:
+    color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out);
+}
+
+.btn-cancel-inline:hover {
+  color: var(--status-error);
+  border-color: var(--status-error-border);
+  background-color: var(--status-error-bg);
+}
+
+.btn-cancel-inline[hidden] {
+  display: none;
+}
+
 /* Theme Toggle (Sun / Moon) */
 .theme-toggle {
   width: 36px;

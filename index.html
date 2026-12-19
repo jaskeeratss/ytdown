@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#09090d" />
   <meta
     name="description"
-    content="MediaX — Authorised link-based media inspection, conversion, and download in a refined dark & light workspace."
+    content="MediaX — Standalone client-side media inspector and WebAssembly format converter hosted on GitHub Pages."
   />
-  <title>MediaX — Authorised Media Downloader</title>
+  <title>MediaX — Client-Side Media Converter &amp; Downloader</title>
   <link
     rel="icon"
     type="image/svg+xml"
@@ -54,19 +54,19 @@
           </svg>
         </span>
         <span>MediaX</span>
-        <span class="brand-tag">Authorised</span>
+        <span class="brand-tag">Client-Side</span>
       </a>
 
       <nav class="nav-actions" aria-label="Primary navigation">
         <button
           type="button"
           class="status-pill"
-          id="backendStatusBtn"
-          data-status="checking"
-          title="Configure MediaX backend service"
+          id="engineStatusBtn"
+          data-status="online"
+          title="100% browser-based processing"
         >
           <span class="status-dot" aria-hidden="true"></span>
-          <span class="status-pill-text" id="backendStatusText">Connecting…</span>
+          <span class="status-pill-text">Browser Engine</span>
         </button>
 
         <button type="button" class="nav-link" id="aboutOpenBtn">About</button>
@@ -106,16 +106,16 @@
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
         </svg>
-        Authorised Media Retrieval &amp; Conversion
+        100% Static · WebAssembly Powered
       </span>
       <h1 class="hero-title" id="hero-heading">Media retrieval, refined.</h1>
       <p class="hero-subtitle">
-        Paste a YouTube or direct media link you own or are authorised to download. Inspect source-verified qualities, convert cleanly, and track live processing progress.
+        Inspect media links you own or are authorised to use, or drop a local audio/video file to convert formats and extract audio directly in your browser.
       </p>
     </section>
 
     <!-- Main Input Card -->
-    <section class="surface-card input-card" aria-label="Media URL analyzer">
+    <section class="surface-card input-card" id="inputDropZone" aria-label="Media URL analyzer and local file picker">
       <form id="analyzeForm" novalidate>
         <div class="url-bar" id="urlBar">
           <div class="url-input-row">
@@ -133,7 +133,7 @@
               inputmode="url"
               autocomplete="off"
               spellcheck="false"
-              placeholder="https://www.youtube.com/watch?v=... or direct media URL"
+              placeholder="Paste a media URL or drop a local file…"
               aria-describedby="urlInlineError"
             />
             <button
@@ -170,10 +170,28 @@
       <div class="input-footer">
         <label class="auth-check" for="authorizedCheckbox">
           <input type="checkbox" id="authorizedCheckbox" checked />
-          <span>I confirm I own or am authorised to download this media.</span>
+          <span>I confirm I own or am authorised to process this media.</span>
         </label>
-        <span class="hint-formats">MP4 · WEBM · MOV · MKV · MP3 · WAV · FLAC · AAC · M4A · OGG</span>
+
+        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+          <input
+            type="file"
+            id="localFileInput"
+            accept="video/*,audio/*,.mp4,.webm,.mov,.mkv,.mp3,.wav,.flac,.aac,.m4a,.ogg"
+            hidden
+          />
+          <button type="button" class="btn-link-subtle" id="chooseLocalFileBtn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="17 8 12 3 7 8" />
+              <line x1="12" y1="3" x2="12" y2="15" />
+            </svg>
+            <span>Open local file</span>
+          </button>
+        </div>
       </div>
+
+      <span class="hint-formats">MP4 · WEBM · MOV · MKV · MP3 · WAV · FLAC · AAC · M4A · OGG</span>
 
       <div class="inline-error" id="urlInlineError" role="alert" hidden>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -217,7 +235,7 @@
 
           <div class="media-meta">
             <div class="media-badges">
-              <span class="meta-chip meta-chip--accent" id="mediaSourceBadge">YouTube</span>
+              <span class="meta-chip meta-chip--accent" id="mediaSourceBadge">Direct Media</span>
               <span class="meta-chip" id="mediaResolutionSummary">Source verified</span>
             </div>
             <h2 class="media-title" id="mediaTitle"></h2>
@@ -225,10 +243,19 @@
           </div>
         </div>
 
+        <div class="limitation-banner" id="sourceLimitationBanner" role="status" hidden>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+            <path d="M12 9v4" />
+            <path d="M12 17h.01" />
+          </svg>
+          <span id="sourceLimitationText"></span>
+        </div>
+
         <div class="divider"></div>
 
         <!-- Format & Quality Controls -->
-        <div class="config-section">
+        <div class="config-section" id="conversionConfigSection">
           <div class="config-header">
             <span class="section-label">Output Configuration</span>
             <div class="segmented-control" role="group" aria-label="Media type">
@@ -322,7 +349,10 @@
         <div class="progress-panel" id="progressPanel" data-state="queued" hidden>
           <div class="progress-header">
             <span class="progress-stage" id="progressStageText">Preparing…</span>
-            <span class="progress-percent" id="progressPercentText">0%</span>
+            <div class="progress-header-right">
+              <button type="button" class="btn-cancel-inline" id="cancelJobBtn" hidden>Cancel</button>
+              <span class="progress-percent" id="progressPercentText">0%</span>
+            </div>
           </div>
           <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progressBar">
             <div class="progress-fill" id="progressFill"></div>
@@ -344,21 +374,21 @@
     <section class="capabilities-grid" aria-label="Platform capabilities">
       <div class="cap-card">
         <h3 class="cap-title">Source-Accurate Quality</h3>
-        <p class="cap-desc">Only resolutions and bitrates actually present in the inspected media source are offered.</p>
+        <p class="cap-desc">Only resolutions and bitrates actually supported by the inspected source are offered.</p>
       </div>
       <div class="cap-card">
-        <h3 class="cap-title">Real-Time Transcoding</h3>
-        <p class="cap-desc">Live byte transfer and FFmpeg progress streamed directly from the backend worker.</p>
+        <h3 class="cap-title">In-Browser FFmpeg WASM</h3>
+        <p class="cap-desc">Audio extraction and format conversion run directly inside a WebAssembly worker.</p>
       </div>
       <div class="cap-card">
-        <h3 class="cap-title">Authorised Access Only</h3>
-        <p class="cap-desc">Never bypasses DRM, logins, or platform restrictions. Zero credentials in browser code.</p>
+        <h3 class="cap-title">100% Static &amp; Private</h3>
+        <p class="cap-desc">Hosted solely on GitHub Pages with zero backend servers; local files never leave your device.</p>
       </div>
     </section>
   </main>
 
   <footer class="site-footer">
-    MediaX — Use only with content you own or have explicit authorisation to download.
+    MediaX — 100% client-side on GitHub Pages. Use only with media you own or are authorised to process.
   </footer>
 
   <!-- About Modal -->
@@ -375,14 +405,14 @@
       </div>
       <div class="modal-body">
         <p>
-          MediaX separates its static frontend (hostable on GitHub Pages) from a dedicated backend processing service that validates URLs, inspects available streams, and runs real audio/video conversion.
+          MediaX is a standalone static web application hosted on GitHub Pages. All media inspection and format conversion runs directly inside your browser using Web APIs and single-threaded WebAssembly FFmpeg (<code>@ffmpeg/core</code>).
         </p>
         <p>
           <strong>Supported Video:</strong> MP4, WEBM, MOV, MKV<br />
           <strong>Supported Audio:</strong> MP3, WAV, FLAC, AAC, M4A, OGG
         </p>
         <p>
-          MediaX never fakes download progress, never serves placeholder files, and strictly respects DRM and platform authentication boundaries.
+          <strong>Compatibility note:</strong> Direct URL downloading works for CORS-enabled media links. Platforms that restrict cross-origin stream access (such as YouTube) can be inspected for public metadata only; to convert files from those sources, download the file first and open it locally here.
         </p>
       </div>
       <div class="modal-actions">
@@ -391,42 +421,9 @@
     </div>
   </div>
 
-  <!-- Backend Endpoint Configuration Modal -->
-  <div class="modal-backdrop" id="backendModal" role="dialog" aria-modal="true" aria-labelledby="backendModalTitle" hidden>
-    <div class="modal-dialog">
-      <div class="modal-header">
-        <h2 class="modal-title" id="backendModalTitle">Backend Service URL</h2>
-        <button type="button" class="modal-close" data-close-modal="backendModal" aria-label="Close Backend settings">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M18 6 6 18" />
-            <path d="m6 6 12 12" />
-          </svg>
-        </button>
-      </div>
-      <div class="modal-body">
-        <p>
-          MediaX requires a running backend service for authorised stream inspection and FFmpeg conversion. When hosted on GitHub Pages, point this to your deployed backend API URL.
-        </p>
-        <label class="field-label" for="backendUrlInput">Backend API Base URL</label>
-        <input
-          type="url"
-          id="backendUrlInput"
-          class="modal-input"
-          placeholder="http://127.0.0.1:8787"
-          spellcheck="false"
-        />
-      </div>
-      <div class="modal-actions">
-        <button type="button" class="btn-secondary" id="resetBackendBtn">Reset Localhost</button>
-        <button type="button" class="btn-primary" id="saveBackendBtn">Save &amp; Test</button>
-      </div>
-    </div>
-  </div>
-
   <!-- Toast Notification Region -->
   <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
 
-  <script src="./assets/js/config.js"></script>
   <script type="module" src="./assets/js/app.js"></script>
 </body>
 </html>
