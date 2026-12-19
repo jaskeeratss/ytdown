@@ -36,8 +36,8 @@
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="./assets/css/tokens.css?v=3" />
-  <link rel="stylesheet" href="./assets/css/styles.css?v=3" />
+  <link rel="stylesheet" href="./assets/css/tokens.css?v=4" />
+  <link rel="stylesheet" href="./assets/css/styles.css?v=4" />
 </head>
 <body>
   <div class="ambient-backdrop" aria-hidden="true"></div>
@@ -63,10 +63,10 @@
           class="status-pill"
           id="engineStatusBtn"
           data-status="online"
-          title="100% browser-based processing"
+          title="Processing mode &amp; optional backend service"
         >
           <span class="status-dot" aria-hidden="true"></span>
-          <span class="status-pill-text">Browser Engine</span>
+          <span class="status-pill-text" id="engineStatusText">Browser Engine</span>
         </button>
 
         <button type="button" class="nav-link" id="aboutOpenBtn">About</button>
@@ -280,6 +280,9 @@
               <span>2. Import Video for MP3 / MP4</span>
             </button>
           </div>
+          <button type="button" class="btn-link-subtle" id="openBackendFromYtBtn" style="align-self: flex-start;">
+            <span>Or connect a free backend service (Render / Hugging Face Spaces) for direct URL downloads</span>
+          </button>
         </div>
 
         <div class="divider"></div>
@@ -491,9 +494,42 @@
     </div>
   </div>
 
+  <!-- Optional Free-Tier Backend Service Modal -->
+  <div class="modal-backdrop" id="backendModal" role="dialog" aria-modal="true" aria-labelledby="backendModalTitle" hidden>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 class="modal-title" id="backendModalTitle">Processing Mode &amp; Backend</h2>
+        <button type="button" class="modal-close" data-close-modal="backendModal" aria-label="Close Backend settings">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6 6 18" />
+            <path d="m6 6 12 12" />
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p>
+          By default, MediaX runs 100% client-side in your browser. To enable direct URL-based YouTube MP3/MP4 downloading (with duration &amp; stream selection), connect an instance of the included <code>backend/</code> service hosted free on <strong>Render</strong>, <strong>Hugging Face Spaces</strong>, or localhost.
+        </p>
+        <label class="field-label" for="backendUrlInput">Backend API URL (leave blank for Client-Side Only)</label>
+        <input
+          type="url"
+          id="backendUrlInput"
+          class="modal-input"
+          placeholder="https://mediax-backend.onrender.com or http://127.0.0.1:8787"
+          spellcheck="false"
+        />
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" id="clearBackendBtn">Use Client-Side Only</button>
+        <button type="button" class="btn-primary" id="saveBackendBtn">Save &amp; Connect</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification Region -->
   <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
 
-  <script type="module" src="./assets/js/app.js?v=3"></script>
+  <script src="./assets/js/config.js?v=4"></script>
+  <script type="module" src="./assets/js/app.js?v=4"></script>
 </body>
 </html>

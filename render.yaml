@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: mediax-backend
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /api/health
+    envVars:
+      - key: MEDIAX_CORS_ORIGINS
+        value: https://jaskeeratss.github.io
+      - key: MEDIAX_JOB_TTL_SECONDS
+        value: "1800"
+      - key: MEDIAX_MAX_DURATION_SECONDS
+        value: "7200"
+      - key: MEDIAX_MAX_CONCURRENT_JOBS
+        value: "2"

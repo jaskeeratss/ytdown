@@ -1,8 +1,17 @@
 # Environments & secrets
 .env
 .env.*
+!backend/.env.example
 *.pem
 *.key
+
+# Python & virtualenvs
+.venv/
+backend/.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+tmp_jobs/
 
 # System & build artifacts
 _site/

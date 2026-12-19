@@ -11,8 +11,8 @@ import {
   MAX_WASM_INPUT_BYTES,
   VIDEO_EXTENSIONS,
   buildFormatCatalog,
-} from "./formats.js?v=3";
-import { DIRECT_MEDIA_EXTENSIONS, getExtensionFromPathname } from "./validators.js?v=3";
+} from "./formats.js?v=4";
+import { DIRECT_MEDIA_EXTENSIONS, getExtensionFromPathname } from "./validators.js?v=4";
 
 function inferExtensionFromMime(contentType) {
   const clean = (contentType || "").split(";")[0].trim().toLowerCase();

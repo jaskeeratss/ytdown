@@ -12,7 +12,7 @@ import {
   LOSSLESS_AUDIO_FORMATS,
   MAX_WASM_INPUT_BYTES,
   VIDEO_QUALITY_PRESETS,
-} from "./formats.js?v=3";
+} from "./formats.js?v=4";
 
 const CORE_CDN_BASES = [
   "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/esm",
