@@ -17,7 +17,7 @@ import {
   formatEta,
   formatSpeed,
   showToast,
-} from "./ui.js";
+} from "./ui.js?v=2";
 import { UrlValidationError, validateMediaUrl } from "./validators.js";
 
 export function initDownloader() {
@@ -521,7 +521,7 @@ export function initDownloader() {
       tempAnchor.style.display = "none";
       document.body.appendChild(tempAnchor);
       tempAnchor.click();
-      tempAnchor.remove();
+      setTimeout(() => tempAnchor.remove(), 1000);
     } catch (err) {
       setProcessingState(false);
       if (err instanceof ProcessingCancelledError) {

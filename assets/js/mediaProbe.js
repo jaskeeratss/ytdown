@@ -35,6 +35,8 @@ function probeMediaElement(src, { isVideo, timeoutMs = 6000, crossOrigin = false
   return new Promise((resolve) => {
     const el = document.createElement(isVideo ? "video" : "audio");
     el.preload = "metadata";
+    el.muted = true;
+    if (isVideo) el.playsInline = true;
     if (crossOrigin) el.crossOrigin = "anonymous";
 
     let settled = false;
