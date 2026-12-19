@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#09090d" />
+  <meta
+    name="description"
+    content="MediaX — Authorised link-based media inspection, conversion, and download in a refined dark & light workspace."
+  />
+  <title>MediaX — Authorised Media Downloader</title>
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%236366f1'/%3E%3Cstop offset='100%25' stop-color='%238b5cf6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Cpath d='M16 7v12m-5-5 5 5 5-5M9 24h14' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E"
+  />
+
+  <!-- Anti-FOUC theme initialization before stylesheets paint -->
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("mediax_theme_preference");
+        var theme = saved === "light" || saved === "dark"
+          ? saved
+          : (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+        document.documentElement.setAttribute("data-theme", theme);
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute("content", theme === "light" ? "#f6f7fa" : "#09090d");
+      } catch (e) {}
+    })();
+  </script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./assets/css/tokens.css" />
+  <link rel="stylesheet" href="./assets/css/styles.css" />
+</head>
+<body>
+  <div class="ambient-backdrop" aria-hidden="true"></div>
+
+  <!-- Sticky Translucent Navigation -->
+  <header class="site-nav">
+    <div class="nav-inner">
+      <a href="./" class="brand" aria-label="MediaX Home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3v12" />
+            <path d="m7 11 5 5 5-5" />
+            <path d="M5 20h14" />
+          </svg>
+        </span>
+        <span>MediaX</span>
+        <span class="brand-tag">Authorised</span>
+      </a>
+
+      <nav class="nav-actions" aria-label="Primary navigation">
+        <button
+          type="button"
+          class="status-pill"
+          id="backendStatusBtn"
+          data-status="checking"
+          title="Configure MediaX backend service"
+        >
+          <span class="status-dot" aria-hidden="true"></span>
+          <span class="status-pill-text" id="backendStatusText">Connecting…</span>
+        </button>
+
+        <button type="button" class="nav-link" id="aboutOpenBtn">About</button>
+
+        <button
+          type="button"
+          class="theme-toggle"
+          data-theme-toggle
+          aria-label="Switch theme"
+          aria-pressed="true"
+        >
+          <!-- Sun icon (shown in dark mode) -->
+          <svg class="theme-icon icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2" />
+            <path d="M12 20v2" />
+            <path d="m4.93 4.93 1.41 1.41" />
+            <path d="m17.66 17.66 1.41 1.41" />
+            <path d="M2 12h2" />
+            <path d="M20 12h2" />
+            <path d="m6.34 17.66-1.41 1.41" />
+            <path d="m19.07 4.93-1.41 1.41" />
+          </svg>
+          <!-- Moon icon (shown in light mode) -->
+          <svg class="theme-icon icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+          </svg>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="main-content">
+    <!-- Hero -->
+    <section class="hero" aria-labelledby="hero-heading">
+      <span class="hero-eyebrow">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
+        </svg>
+        Authorised Media Retrieval &amp; Conversion
+      </span>
+      <h1 class="hero-title" id="hero-heading">Media retrieval, refined.</h1>
+      <p class="hero-subtitle">
+        Paste a YouTube or direct media link you own or are authorised to download. Inspect source-verified qualities, convert cleanly, and track live processing progress.
+      </p>
+    </section>
+
+    <!-- Main Input Card -->
+    <section class="surface-card input-card" aria-label="Media URL analyzer">
+      <form id="analyzeForm" novalidate>
+        <div class="url-bar" id="urlBar">
+          <div class="url-input-row">
+            <span class="url-leading-icon" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+              </svg>
+            </span>
+            <label for="mediaUrlInput" class="sr-only">Media URL</label>
+            <input
+              id="mediaUrlInput"
+              class="url-input"
+              type="url"
+              inputmode="url"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="https://www.youtube.com/watch?v=... or direct media URL"
+              aria-describedby="urlInlineError"
+            />
+            <button
+              type="button"
+              class="icon-clear-btn"
+              id="clearUrlBtn"
+              aria-label="Clear URL"
+              hidden
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 6 6 18" />
+                <path d="m6 6 12 12" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="url-controls">
+            <button type="button" class="btn-secondary" id="pasteBtn">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+                <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+              </svg>
+              <span>Paste</span>
+            </button>
+
+            <button type="submit" class="btn-primary" id="analyzeBtn">
+              <span class="btn-spinner" id="analyzeSpinner" hidden aria-hidden="true"></span>
+              <span id="analyzeBtnLabel">Analyze</span>
+            </button>
+          </div>
+        </div>
+      </form>
+
+      <div class="input-footer">
+        <label class="auth-check" for="authorizedCheckbox">
+          <input type="checkbox" id="authorizedCheckbox" checked />
+          <span>I confirm I own or am authorised to download this media.</span>
+        </label>
+        <span class="hint-formats">MP4 · WEBM · MOV · MKV · MP3 · WAV · FLAC · AAC · M4A · OGG</span>
+      </div>
+
+      <div class="inline-error" id="urlInlineError" role="alert" hidden>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10" />
+          <line x1="12" y1="8" x2="12" y2="12" />
+          <line x1="12" y1="16" x2="12.01" y2="16" />
+        </svg>
+        <span id="urlInlineErrorText"></span>
+      </div>
+    </section>
+
+    <!-- Loading Skeleton & Result Container -->
+    <section class="result-region" aria-live="polite">
+      <!-- Skeleton Loader -->
+      <div class="surface-card skeleton-card" id="analyzeSkeleton" hidden aria-hidden="true">
+        <div class="skeleton-box skeleton-thumb"></div>
+        <div class="skeleton-body">
+          <div class="skeleton-box skeleton-line lg"></div>
+          <div class="skeleton-box skeleton-line md"></div>
+          <div class="skeleton-controls">
+            <div class="skeleton-box skeleton-select"></div>
+            <div class="skeleton-box skeleton-select"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Analyzed Result Card -->
+      <article class="surface-card result-card" id="resultCard" hidden>
+        <div class="media-overview">
+          <div class="thumb-wrap">
+            <img id="mediaThumb" class="thumb-img" alt="" hidden />
+            <div id="mediaThumbFallback" class="thumb-fallback" hidden aria-hidden="true">
+              <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 18V5l12-2v13" />
+                <circle cx="6" cy="18" r="3" />
+                <circle cx="18" cy="16" r="3" />
+              </svg>
+            </div>
+            <span class="duration-badge" id="mediaDuration" hidden></span>
+          </div>
+
+          <div class="media-meta">
+            <div class="media-badges">
+              <span class="meta-chip meta-chip--accent" id="mediaSourceBadge">YouTube</span>
+              <span class="meta-chip" id="mediaResolutionSummary">Source verified</span>
+            </div>
+            <h2 class="media-title" id="mediaTitle"></h2>
+            <p class="media-author" id="mediaAuthor"></p>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <!-- Format & Quality Controls -->
+        <div class="config-section">
+          <div class="config-header">
+            <span class="section-label">Output Configuration</span>
+            <div class="segmented-control" role="group" aria-label="Media type">
+              <button
+                type="button"
+                class="segment-btn"
+                id="modeVideoBtn"
+                data-mode="video"
+                aria-pressed="true"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect width="18" height="14" x="3" y="5" rx="2" />
+                  <path d="m10 9 5 3-5 3Z" />
+                </svg>
+                Video
+              </button>
+              <button
+                type="button"
+                class="segment-btn"
+                id="modeAudioBtn"
+                data-mode="audio"
+                aria-pressed="false"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M2 10v3" />
+                  <path d="M6 6v11" />
+                  <path d="M10 3v18" />
+                  <path d="M14 8v7" />
+                  <path d="M18 5v13" />
+                  <path d="M22 10v3" />
+                </svg>
+                Audio
+              </button>
+            </div>
+          </div>
+
+          <div class="dropdowns-grid">
+            <!-- Format Dropdown -->
+            <div class="field-group">
+              <span class="field-label" id="formatSelectLabel">Format</span>
+              <div class="custom-select" id="formatDropdown">
+                <button
+                  type="button"
+                  class="select-trigger"
+                  aria-haspopup="listbox"
+                  aria-expanded="false"
+                  aria-labelledby="formatSelectLabel formatTriggerText"
+                >
+                  <span class="select-trigger-text" id="formatTriggerText">Select format</span>
+                  <svg class="select-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </button>
+                <div class="select-menu" role="listbox" tabindex="-1" hidden></div>
+              </div>
+            </div>
+
+            <!-- Quality Dropdown -->
+            <div class="field-group">
+              <span class="field-label" id="qualitySelectLabel">Supported Quality</span>
+              <div class="custom-select" id="qualityDropdown">
+                <button
+                  type="button"
+                  class="select-trigger"
+                  aria-haspopup="listbox"
+                  aria-expanded="false"
+                  aria-labelledby="qualitySelectLabel qualityTriggerText"
+                >
+                  <span class="select-trigger-text" id="qualityTriggerText">Select quality</span>
+                  <svg class="select-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </button>
+                <div class="select-menu" role="listbox" tabindex="-1" hidden></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <button type="button" class="btn-primary btn-download" id="downloadActionBtn">
+          <span class="btn-spinner" id="downloadSpinner" hidden aria-hidden="true"></span>
+          <svg id="downloadIcon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+          <span id="downloadBtnText">Download</span>
+        </button>
+
+        <!-- Real Processing Progress Panel -->
+        <div class="progress-panel" id="progressPanel" data-state="queued" hidden>
+          <div class="progress-header">
+            <span class="progress-stage" id="progressStageText">Preparing…</span>
+            <span class="progress-percent" id="progressPercentText">0%</span>
+          </div>
+          <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progressBar">
+            <div class="progress-fill" id="progressFill"></div>
+          </div>
+          <div class="progress-stats">
+            <span id="progressBytesText">—</span>
+            <span id="progressSpeedEtaText"></span>
+          </div>
+
+          <div class="completed-actions" id="completedActions" hidden>
+            <span class="completed-file-meta" id="completedFileMeta"></span>
+            <a class="btn-secondary" id="saveFileLink" download>Save File</a>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- Minimal Capabilities Strip -->
+    <section class="capabilities-grid" aria-label="Platform capabilities">
+      <div class="cap-card">
+        <h3 class="cap-title">Source-Accurate Quality</h3>
+        <p class="cap-desc">Only resolutions and bitrates actually present in the inspected media source are offered.</p>
+      </div>
+      <div class="cap-card">
+        <h3 class="cap-title">Real-Time Transcoding</h3>
+        <p class="cap-desc">Live byte transfer and FFmpeg progress streamed directly from the backend worker.</p>
+      </div>
+      <div class="cap-card">
+        <h3 class="cap-title">Authorised Access Only</h3>
+        <p class="cap-desc">Never bypasses DRM, logins, or platform restrictions. Zero credentials in browser code.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    MediaX — Use only with content you own or have explicit authorisation to download.
+  </footer>
+
+  <!-- About Modal -->
+  <div class="modal-backdrop" id="aboutModal" role="dialog" aria-modal="true" aria-labelledby="aboutModalTitle" hidden>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 class="modal-title" id="aboutModalTitle">About MediaX</h2>
+        <button type="button" class="modal-close" data-close-modal="aboutModal" aria-label="Close About dialog">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6 6 18" />
+            <path d="m6 6 12 12" />
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p>
+          MediaX separates its static frontend (hostable on GitHub Pages) from a dedicated backend processing service that validates URLs, inspects available streams, and runs real audio/video conversion.
+        </p>
+        <p>
+          <strong>Supported Video:</strong> MP4, WEBM, MOV, MKV<br />
+          <strong>Supported Audio:</strong> MP3, WAV, FLAC, AAC, M4A, OGG
+        </p>
+        <p>
+          MediaX never fakes download progress, never serves placeholder files, and strictly respects DRM and platform authentication boundaries.
+        </p>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn-primary" data-close-modal="aboutModal">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Backend Endpoint Configuration Modal -->
+  <div class="modal-backdrop" id="backendModal" role="dialog" aria-modal="true" aria-labelledby="backendModalTitle" hidden>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 class="modal-title" id="backendModalTitle">Backend Service URL</h2>
+        <button type="button" class="modal-close" data-close-modal="backendModal" aria-label="Close Backend settings">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6 6 18" />
+            <path d="m6 6 12 12" />
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p>
+          MediaX requires a running backend service for authorised stream inspection and FFmpeg conversion. When hosted on GitHub Pages, point this to your deployed backend API URL.
+        </p>
+        <label class="field-label" for="backendUrlInput">Backend API Base URL</label>
+        <input
+          type="url"
+          id="backendUrlInput"
+          class="modal-input"
+          placeholder="http://127.0.0.1:8787"
+          spellcheck="false"
+        />
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" id="resetBackendBtn">Reset Localhost</button>
+        <button type="button" class="btn-primary" id="saveBackendBtn">Save &amp; Test</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Region -->
+  <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="./assets/js/config.js"></script>
+  <script type="module" src="./assets/js/app.js"></script>
+</body>
+</html>

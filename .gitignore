@@ -1,0 +1,20 @@
+# Environments & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python & virtualenvs
+.venv/
+backend/.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+tmp_jobs/
+
+# Build & system artifacts
+_site/
+*.log
+.DS_Store
+Thumbs.db
