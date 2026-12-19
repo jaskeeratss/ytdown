@@ -289,6 +289,42 @@ button {
   display: none;
 }
 
+/* Authorised YouTube Studio / Original Media Import Panel */
+.youtube-import-panel {
+  padding: 16px;
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.youtube-import-panel[hidden] {
+  display: none;
+}
+
+.youtube-import-steps {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.import-step-btn {
+  width: 100%;
+  text-decoration: none;
+}
+
+.field-group[hidden] {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .youtube-import-steps {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Theme Toggle (Sun / Moon) */
 .theme-toggle {
   width: 36px;

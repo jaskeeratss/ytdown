@@ -36,8 +36,8 @@
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="./assets/css/tokens.css?v=2" />
-  <link rel="stylesheet" href="./assets/css/styles.css?v=2" />
+  <link rel="stylesheet" href="./assets/css/tokens.css?v=3" />
+  <link rel="stylesheet" href="./assets/css/styles.css?v=3" />
 </head>
 <body>
   <div class="ambient-backdrop" aria-hidden="true"></div>
@@ -252,6 +252,36 @@
           <span id="sourceLimitationText"></span>
         </div>
 
+        <!-- Authorised YouTube Studio / Original File Import Workflow -->
+        <div class="youtube-import-panel" id="youtubeImportPanel" hidden>
+          <span class="section-label">Authorised Media Import (For Creators &amp; Permitted Media)</span>
+          <div class="youtube-import-steps">
+            <a
+              id="youtubeStudioLink"
+              class="btn-secondary import-step-btn"
+              href="https://studio.youtube.com"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                <polyline points="15 3 21 3 21 9" />
+                <line x1="10" y1="14" x2="21" y2="3" />
+              </svg>
+              <span>1. Open in YouTube Studio</span>
+            </a>
+
+            <button type="button" class="btn-primary import-step-btn" id="youtubeImportFileBtn">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="17 8 12 3 7 8" />
+                <line x1="12" y1="3" x2="12" y2="15" />
+              </svg>
+              <span>2. Import Video for MP3 / MP4</span>
+            </button>
+          </div>
+        </div>
+
         <div class="divider"></div>
 
         <!-- Format & Quality Controls -->
@@ -313,7 +343,7 @@
               </div>
             </div>
 
-            <!-- Quality Dropdown -->
+            <!-- Quality / Resolution Dropdown -->
             <div class="field-group">
               <span class="field-label" id="qualitySelectLabel">Supported Quality</span>
               <div class="custom-select" id="qualityDropdown">
@@ -325,6 +355,46 @@
                   aria-labelledby="qualitySelectLabel qualityTriggerText"
                 >
                   <span class="select-trigger-text" id="qualityTriggerText">Select quality</span>
+                  <svg class="select-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </button>
+                <div class="select-menu" role="listbox" tabindex="-1" hidden></div>
+              </div>
+            </div>
+
+            <!-- Video Encoding Quality (Video Mode) -->
+            <div class="field-group" id="videoQualityGroup" hidden>
+              <span class="field-label" id="videoQualityLabel">Encoding Quality</span>
+              <div class="custom-select" id="videoQualityDropdown">
+                <button
+                  type="button"
+                  class="select-trigger"
+                  aria-haspopup="listbox"
+                  aria-expanded="false"
+                  aria-labelledby="videoQualityLabel videoQualityTriggerText"
+                >
+                  <span class="select-trigger-text" id="videoQualityTriggerText">Balanced</span>
+                  <svg class="select-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </button>
+                <div class="select-menu" role="listbox" tabindex="-1" hidden></div>
+              </div>
+            </div>
+
+            <!-- Video Audio Track Settings (Video Mode) -->
+            <div class="field-group" id="videoAudioGroup" hidden>
+              <span class="field-label" id="videoAudioLabel">Audio Track</span>
+              <div class="custom-select" id="videoAudioDropdown">
+                <button
+                  type="button"
+                  class="select-trigger"
+                  aria-haspopup="listbox"
+                  aria-expanded="false"
+                  aria-labelledby="videoAudioLabel videoAudioTriggerText"
+                >
+                  <span class="select-trigger-text" id="videoAudioTriggerText">Standard (192 kbps)</span>
                   <svg class="select-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="m6 9 6 6 6-6" />
                   </svg>
@@ -424,6 +494,6 @@
   <!-- Toast Notification Region -->
   <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
 
-  <script type="module" src="./assets/js/app.js?v=2"></script>
+  <script type="module" src="./assets/js/app.js?v=3"></script>
 </body>
 </html>

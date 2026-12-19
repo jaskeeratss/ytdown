@@ -55,13 +55,27 @@ Because MediaX runs **100% client-side in your browser** without a proxy or serv
 
 ## How to Use MediaX
 
-1. **Local Media Conversion / Audio Extraction**:
-   - Click **Open local file** (or drag and drop a media file onto the input card).
-   - MediaX inspects the file locally, detects its real duration and dimensions, and populates supported formats and qualities.
-   - Choose **Video** or **Audio**, pick your target **Format** and **Quality**, and click **Convert** / **Export**.
-2. **Direct CORS Media URLs**:
+1. **YouTube URL Inspection & Authorised Import**:
+   - Paste any YouTube URL and click **Analyze** to inspect public metadata (video title, channel name, and thumbnail via YouTube's CORS-enabled oEmbed endpoint).
+   - For videos you own or are authorised to process, use the guided **Open in YouTube Studio** link to download your original video via YouTube Studio (`⋮ → Download`), then click **Import Video for MP3 / MP4** (or drag and drop the file onto MediaX) to extract audio or convert video formats locally.
+2. **Local Media Conversion & Audio Extraction**:
+   - Click **Open local file** (or drag and drop a media file onto the card).
+   - MediaX inspects the file locally, detects its real duration and dimensions, and exposes only resolutions up to the source video height.
+   - Choose **Video** (`MP4`, `WEBM`, `MOV`, `MKV` with Resolution, Encoding Quality, and Audio Track settings) or **Audio** (`MP3`, `WAV`, `FLAC`, `AAC`, `M4A`, `OGG` with bitrate / lossless selection), then click **Convert** / **Export**.
+3. **Direct CORS Media URLs**:
    - Paste an `https://` direct media URL (or click **Paste**) and click **Analyze**.
    - Select format/quality, click **Download**, track live transfer/conversion progress (or **Cancel** at any time), and save the output file.
+
+---
+
+## Hosting & Backend Evaluation
+
+MediaX runs **$0/month on GitHub Pages** with no backend server required for metadata inspection, local conversions, or CORS-enabled URLs.
+
+- **Why GitHub Pages alone was chosen over free backend tiers**:
+  - **Cloudflare Workers / Vercel Serverless**: Strict short CPU/wall-clock execution limits and no native FFmpeg binary support on free tiers.
+  - **Render / Fly.io Free Tiers**: Cold-start sleeps (15 min idle on Render), strict 256–512 MB RAM limits for FFmpeg transcoding, and ongoing maintenance.
+  - **GitHub Pages + FFmpeg WebAssembly**: Always-on, zero cold starts, zero server costs, zero exposed API credentials, and complete local file privacy.
 
 ---
 

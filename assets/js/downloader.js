@@ -1,15 +1,17 @@
 /**
  * MediaX Client-Side Downloader & Converter Controller
- * Handles URL validation, clipboard paste, local file opening / drag-and-drop,
- * format/quality selection, real FFmpeg WASM / fetch progress, cancellation, and Blob memory cleanup.
+ * Handles URL validation, clipboard paste, YouTube metadata + Studio import workflow,
+ * local file opening / drag-and-drop, format/quality/audio selection,
+ * real FFmpeg WASM / fetch progress, cancellation, and Blob memory cleanup.
  */
 
 import {
   ProcessingCancelledError,
   cancelActiveProcessing,
   processMediaClientSide,
-} from "./ffmpegEngine.js";
-import { inspectMediaUrl, probeLocalFile } from "./mediaProbe.js";
+} from "./ffmpegEngine.js?v=3";
+import { VIDEO_AUDIO_OPTIONS, VIDEO_QUALITY_PRESETS } from "./formats.js?v=3";
+import { inspectMediaUrl, probeLocalFile } from "./mediaProbe.js?v=3";
 import {
   createCustomDropdown,
   formatBytes,
@@ -17,8 +19,8 @@ import {
   formatEta,
   formatSpeed,
   showToast,
-} from "./ui.js?v=2";
-import { UrlValidationError, validateMediaUrl } from "./validators.js";
+} from "./ui.js?v=3";
+import { UrlValidationError, validateMediaUrl } from "./validators.js?v=3";
 
 export function initDownloader() {
   const form = document.getElementById("analyzeForm");
@@ -48,10 +50,18 @@ export function initDownloader() {
   const mediaAuthor = document.getElementById("mediaAuthor");
   const sourceLimitationBanner = document.getElementById("sourceLimitationBanner");
   const sourceLimitationText = document.getElementById("sourceLimitationText");
+
+  const youtubeImportPanel = document.getElementById("youtubeImportPanel");
+  const youtubeStudioLink = document.getElementById("youtubeStudioLink");
+  const youtubeImportFileBtn = document.getElementById("youtubeImportFileBtn");
   const conversionConfigSection = document.getElementById("conversionConfigSection");
 
   const modeVideoBtn = document.getElementById("modeVideoBtn");
   const modeAudioBtn = document.getElementById("modeAudioBtn");
+  const qualitySelectLabel = document.getElementById("qualitySelectLabel");
+  const videoQualityGroup = document.getElementById("videoQualityGroup");
+  const videoAudioGroup = document.getElementById("videoAudioGroup");
+
   const downloadBtn = document.getElementById("downloadActionBtn");
   const downloadSpinner = document.getElementById("downloadSpinner");
   const downloadIcon = document.getElementById("downloadIcon");
@@ -89,6 +99,23 @@ export function initDownloader() {
       updateDownloadButtonLabel();
     },
   });
+
+  const videoQualityDropdown = createCustomDropdown(document.getElementById("videoQualityDropdown"), {
+    onChange: () => updateDownloadButtonLabel(),
+  });
+
+  const videoAudioDropdown = createCustomDropdown(document.getElementById("videoAudioDropdown"), {
+    onChange: () => updateDownloadButtonLabel(),
+  });
+
+  videoQualityDropdown.setOptions(
+    VIDEO_QUALITY_PRESETS.map((p) => ({ value: p.value, label: p.label })),
+    "balanced"
+  );
+  videoAudioDropdown.setOptions(
+    VIDEO_AUDIO_OPTIONS.map((a) => ({ value: a.value, label: a.label })),
+    "192kbps"
+  );
 
   function revokeActiveBlobUrl() {
     if (activeDownloadBlobUrl) {
@@ -137,6 +164,8 @@ export function initDownloader() {
     modeAudioBtn.disabled = busy || !(currentMedia?.formats?.hasAudio);
     formatDropdown.setDisabled(busy);
     qualityDropdown.setDisabled(busy);
+    videoQualityDropdown.setDisabled(busy);
+    videoAudioDropdown.setDisabled(busy);
     downloadSpinner.hidden = !busy;
     downloadIcon.hidden = busy;
     cancelJobBtn.hidden = !busy;
@@ -155,10 +184,20 @@ export function initDownloader() {
     }
     const isLocal = currentMedia?.sourceType === "local";
     const sameAsSource = (currentMedia?.sourceExtension || "").toUpperCase() === fmt;
+    const isDefaultVideoSettings =
+      activeMode === "audio" ||
+      (videoQualityDropdown.getValue() === "balanced" && videoAudioDropdown.getValue() === "192kbps");
+
     if (isLocal) {
-      downloadBtnText.textContent = sameAsSource ? `Export ${fmt}` : `Convert to ${fmt}`;
+      downloadBtnText.textContent =
+        sameAsSource && (selectedQualityMeta?.isOriginal || activeMode === "audio") && isDefaultVideoSettings
+          ? `Export ${fmt}`
+          : `Convert to ${fmt}`;
     } else {
-      downloadBtnText.textContent = sameAsSource ? `Download ${fmt}` : `Convert & Download ${fmt}`;
+      downloadBtnText.textContent =
+        sameAsSource && (selectedQualityMeta?.isOriginal || activeMode === "audio") && isDefaultVideoSettings
+          ? `Download ${fmt}`
+          : `Convert & Download ${fmt}`;
     }
   }
 
@@ -214,6 +253,12 @@ export function initDownloader() {
     activeMode = mode;
     modeVideoBtn.setAttribute("aria-pressed", String(mode === "video"));
     modeAudioBtn.setAttribute("aria-pressed", String(mode === "audio"));
+
+    const isVideoMode = mode === "video";
+    qualitySelectLabel.textContent = isVideoMode ? "Resolution" : "Audio Bitrate";
+    videoQualityGroup.hidden = !isVideoMode;
+    videoAudioGroup.hidden = !isVideoMode;
+
     syncFormatOptionsForMode(mode);
   }
 
@@ -278,6 +323,13 @@ export function initDownloader() {
       sourceLimitationBanner.hidden = true;
     }
 
+    if (data.sourceType === "youtube") {
+      youtubeStudioLink.href = data.youtubeStudioUrl || "https://studio.youtube.com";
+      youtubeImportPanel.hidden = false;
+    } else {
+      youtubeImportPanel.hidden = true;
+    }
+
     const canConvertOrDownload = Boolean(data.downloadable && (data.formats?.hasVideo || data.formats?.hasAudio));
     conversionConfigSection.hidden = !canConvertOrDownload;
     downloadBtn.hidden = !canConvertOrDownload;
@@ -285,6 +337,8 @@ export function initDownloader() {
     if (canConvertOrDownload) {
       modeVideoBtn.disabled = !data.formats.hasVideo;
       modeAudioBtn.disabled = !data.formats.hasAudio;
+      videoQualityDropdown.setValue("balanced", false);
+      videoAudioDropdown.setValue("192kbps", false);
       const initialMode = data.formats.hasVideo ? "video" : "audio";
       setMode(initialMode);
     }
@@ -350,7 +404,6 @@ export function initDownloader() {
     }
   }
 
-  // URL Input Events
   urlInput.addEventListener("input", () => {
     updateClearButton();
     if (!inlineError.hidden) showInlineError("");
@@ -387,41 +440,45 @@ export function initDownloader() {
     }
   });
 
-  chooseLocalFileBtn.addEventListener("click", () => {
+  const triggerLocalFilePicker = () => {
     localFileInput.value = "";
     localFileInput.click();
-  });
+  };
+
+  chooseLocalFileBtn.addEventListener("click", triggerLocalFilePicker);
+  youtubeImportFileBtn.addEventListener("click", triggerLocalFilePicker);
 
   localFileInput.addEventListener("change", (e) => {
     const file = e.target.files?.[0];
     if (file) handleLocalFile(file);
   });
 
-  // Drag & Drop support on the input card
-  ["dragenter", "dragover"].forEach((evtName) => {
-    inputDropZone.addEventListener(evtName, (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (!isAnalyzing && !isProcessing) {
-        inputDropZone.classList.add("is-dragover");
-      }
+  // Drag & Drop support on the input card and result card
+  [inputDropZone, resultCard].forEach((zone) => {
+    ["dragenter", "dragover"].forEach((evtName) => {
+      zone.addEventListener(evtName, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!isAnalyzing && !isProcessing) {
+          inputDropZone.classList.add("is-dragover");
+        }
+      });
+    });
+
+    ["dragleave", "drop"].forEach((evtName) => {
+      zone.addEventListener(evtName, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        inputDropZone.classList.remove("is-dragover");
+      });
+    });
+
+    zone.addEventListener("drop", (e) => {
+      const file = e.dataTransfer?.files?.[0];
+      if (file) handleLocalFile(file);
     });
   });
 
-  ["dragleave", "drop"].forEach((evtName) => {
-    inputDropZone.addEventListener(evtName, (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      inputDropZone.classList.remove("is-dragover");
-    });
-  });
-
-  inputDropZone.addEventListener("drop", (e) => {
-    const file = e.dataTransfer?.files?.[0];
-    if (file) handleLocalFile(file);
-  });
-
-  // Form Submission (Analyze URL)
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (isAnalyzing || isProcessing) return;
@@ -482,6 +539,9 @@ export function initDownloader() {
 
     const format = formatDropdown.getValue();
     const quality = qualityDropdown.getValue();
+    const videoQuality = videoQualityDropdown.getValue() || "balanced";
+    const audioMode = videoAudioDropdown.getValue() || "192kbps";
+
     if (!format) {
       showToast("Please select a supported output format.", "warning");
       return;
@@ -502,6 +562,8 @@ export function initDownloader() {
         targetFormat: format,
         quality: quality || "source",
         isOriginalQuality: Boolean(selectedQualityMeta?.isOriginal),
+        videoQuality,
+        audioMode,
         onUpdate: (update) => renderProgressUpdate(update),
       });
 

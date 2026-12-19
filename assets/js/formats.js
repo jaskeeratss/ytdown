@@ -3,6 +3,8 @@
  * Only advertises formats and encoders verified in @ffmpeg/core@0.12.6.
  */
 
+export const MAX_WASM_INPUT_BYTES = 450 * 1024 * 1024; // ~450 MB safe browser WASM memory ceiling
+
 export const VIDEO_FORMATS = ["MP4", "WEBM", "MOV", "MKV"];
 export const AUDIO_FORMATS = ["MP3", "WAV", "FLAC", "AAC", "M4A", "OGG"];
 
@@ -18,6 +20,19 @@ const VIDEO_QUALITY_TIERS = [
   { height: 360, value: "360p", label: "360p" },
   { height: 240, value: "240p", label: "240p" },
   { height: 144, value: "144p", label: "144p" },
+];
+
+export const VIDEO_QUALITY_PRESETS = [
+  { value: "balanced", label: "Balanced (Recommended)", x264Crf: "23", vp8Crf: "30" },
+  { value: "high", label: "High Quality", x264Crf: "18", vp8Crf: "20" },
+  { value: "compact", label: "Compact Size", x264Crf: "28", vp8Crf: "38" },
+];
+
+export const VIDEO_AUDIO_OPTIONS = [
+  { value: "192kbps", label: "Standard (192 kbps)" },
+  { value: "320kbps", label: "High (320 kbps)" },
+  { value: "128kbps", label: "Compact (128 kbps)" },
+  { value: "mute", label: "Mute (No Audio)" },
 ];
 
 const AUDIO_LOSSY_TIERS = [
@@ -42,7 +57,7 @@ export const FORMAT_SPECS = {
     mimeType: "video/mp4",
     videoCodec: "libx264",
     audioCodec: "aac",
-    extraArgs: ["-preset", "ultrafast", "-crf", "23", "-pix_fmt", "yuv420p", "-movflags", "+faststart"],
+    extraArgs: ["-preset", "ultrafast", "-threads", "1", "-pix_fmt", "yuv420p", "-movflags", "+faststart"],
   },
   WEBM: {
     extension: "webm",
@@ -50,7 +65,7 @@ export const FORMAT_SPECS = {
     mimeType: "video/webm",
     videoCodec: "libvpx",
     audioCodec: "libopus",
-    extraArgs: ["-crf", "30", "-b:v", "1M"],
+    extraArgs: ["-b:v", "1M", "-deadline", "realtime", "-cpu-used", "4"],
   },
   MOV: {
     extension: "mov",
@@ -58,7 +73,7 @@ export const FORMAT_SPECS = {
     mimeType: "video/quicktime",
     videoCodec: "libx264",
     audioCodec: "aac",
-    extraArgs: ["-preset", "ultrafast", "-crf", "23", "-pix_fmt", "yuv420p"],
+    extraArgs: ["-preset", "ultrafast", "-threads", "1", "-pix_fmt", "yuv420p"],
   },
   MKV: {
     extension: "mkv",
@@ -66,18 +81,17 @@ export const FORMAT_SPECS = {
     mimeType: "video/x-matroska",
     videoCodec: "libx264",
     audioCodec: "aac",
-    extraArgs: ["-preset", "ultrafast", "-crf", "23", "-pix_fmt", "yuv420p"],
+    extraArgs: ["-preset", "ultrafast", "-threads", "1", "-pix_fmt", "yuv420p"],
   },
 };
 
 export function computeSupportedVideoQualities(sourceHeight, sourceExtension = null) {
   if (!sourceHeight || sourceHeight <= 0) {
-    // Container (e.g. MKV) couldn't be probed natively by browser <video>; offer source + safe downscales.
     return [
-      { value: "source", label: "Original (Source)", height: null },
-      { value: "1080p", label: "Full HD (up to 1080p)", height: 1080 },
-      { value: "720p", label: "HD (up to 720p)", height: 720 },
-      { value: "480p", label: "SD (up to 480p)", height: 480 },
+      { value: "source", label: "Original (Source)", height: null, isOriginal: Boolean(sourceExtension) },
+      { value: "1080p", label: "Full HD (up to 1080p)", height: 1080, isOriginal: false },
+      { value: "720p", label: "HD (up to 720p)", height: 720, isOriginal: false },
+      { value: "480p", label: "SD (up to 480p)", height: 480, isOriginal: false },
     ];
   }
 
@@ -89,6 +103,7 @@ export function computeSupportedVideoQualities(sourceHeight, sourceExtension = n
       value: `${sourceHeight}p`,
       label: `${sourceHeight}p (Source)`,
       height: sourceHeight,
+      isOriginal: Boolean(sourceExtension),
     });
   }
 
@@ -106,7 +121,7 @@ export function computeSupportedVideoQualities(sourceHeight, sourceExtension = n
 
   return options.length > 0
     ? options
-    : [{ value: "source", label: "Original (Source)", height: sourceHeight }];
+    : [{ value: "source", label: "Original (Source)", height: sourceHeight, isOriginal: Boolean(sourceExtension) }];
 }
 
 export function computeSupportedAudioQualities(format) {

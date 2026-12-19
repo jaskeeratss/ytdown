@@ -3,9 +3,9 @@
  * Bootstraps theme management, About modal, and client-side media workflow.
  */
 
-import { initDownloader } from "./downloader.js?v=2";
-import { initTheme } from "./theme.js?v=2";
-import { initModals } from "./ui.js?v=2";
+import { initDownloader } from "./downloader.js?v=3";
+import { initTheme } from "./theme.js?v=3";
+import { initModals } from "./ui.js?v=3";
 
 document.addEventListener("DOMContentLoaded", () => {
   // Clean up obsolete backend configuration key from pre-static versions

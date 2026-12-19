@@ -7,14 +7,17 @@
  */
 
 import { FFmpeg } from "../vendor/ffmpeg/classes.js";
-import { FORMAT_SPECS, LOSSLESS_AUDIO_FORMATS } from "./formats.js";
+import {
+  FORMAT_SPECS,
+  LOSSLESS_AUDIO_FORMATS,
+  MAX_WASM_INPUT_BYTES,
+  VIDEO_QUALITY_PRESETS,
+} from "./formats.js?v=3";
 
 const CORE_CDN_BASES = [
   "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/esm",
   "https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm",
 ];
-
-const MAX_WASM_INPUT_BYTES = 450 * 1024 * 1024; // ~450 MB safe browser WASM memory ceiling
 
 let ffmpegInstance = null;
 let cachedCoreBlobUrl = null;
@@ -163,7 +166,14 @@ async function ensureFfmpegLoaded(signal, onUpdate) {
   return ffmpegInstance;
 }
 
-function buildFfmpegArgs({ inputName, outputName, targetFormat, quality }) {
+export function buildFfmpegArgs({
+  inputName,
+  outputName,
+  targetFormat,
+  quality,
+  videoQuality = "balanced",
+  audioMode = "192kbps",
+}) {
   const spec = FORMAT_SPECS[targetFormat];
   if (!spec) {
     throw new Error(`Unsupported target format: ${targetFormat}`);
@@ -185,8 +195,21 @@ function buildFfmpegArgs({ inputName, outputName, targetFormat, quality }) {
       // Scale down only if larger than targetHeight; keep dimensions even for H.264/VP8.
       args.push("-vf", `scale=-2:'min(${targetHeight},ih)'`);
     }
-    if (spec.videoCodec) args.push("-c:v", spec.videoCodec);
-    if (spec.audioCodec) args.push("-c:a", spec.audioCodec, "-b:a", "192k");
+
+    if (spec.videoCodec) {
+      args.push("-c:v", spec.videoCodec);
+      const preset = VIDEO_QUALITY_PRESETS.find((p) => p.value === videoQuality) || VIDEO_QUALITY_PRESETS[0];
+      const crfValue = spec.videoCodec === "libvpx" ? preset.vp8Crf : preset.x264Crf;
+      args.push("-crf", crfValue);
+    }
+
+    if (audioMode === "mute") {
+      args.push("-an");
+    } else if (spec.audioCodec) {
+      const audioBitrate = parseQualityBitrate(audioMode) || 192;
+      args.push("-c:a", spec.audioCodec, "-b:a", `${audioBitrate}k`);
+    }
+
     args.push(...spec.extraArgs);
   }
 
@@ -210,7 +233,40 @@ export function cancelActiveProcessing() {
   }
 }
 
-export async function processMediaClientSide({ media, targetFormat, quality, isOriginalQuality, onUpdate }) {
+export function canDirectPassThrough({
+  sourceExtension,
+  targetFormat,
+  quality,
+  isOriginalQuality,
+  videoQuality = "balanced",
+  audioMode = "192kbps",
+}) {
+  const sourceExt = (sourceExtension || "").toUpperCase();
+  if (sourceExt !== targetFormat) return false;
+
+  const spec = FORMAT_SPECS[targetFormat];
+  if (!spec) return false;
+
+  if (spec.mediaKind === "audio") {
+    return isOriginalQuality || quality === "source" || quality === "lossless";
+  }
+
+  return (
+    (isOriginalQuality || quality === "source") &&
+    videoQuality === "balanced" &&
+    audioMode === "192kbps"
+  );
+}
+
+export async function processMediaClientSide({
+  media,
+  targetFormat,
+  quality,
+  isOriginalQuality,
+  videoQuality = "balanced",
+  audioMode = "192kbps",
+  onUpdate,
+}) {
   const spec = FORMAT_SPECS[targetFormat];
   if (!spec) {
     throw new Error(`Unsupported format "${targetFormat}".`);
@@ -223,19 +279,22 @@ export async function processMediaClientSide({ media, targetFormat, quality, isO
 
   const baseName = sanitizeFilename(media.title, "mediax_output");
   const finalFileName = `${baseName}.${spec.extension}`;
-  const sourceExt = (media.sourceExtension || "").toUpperCase();
 
-  const canPassThrough =
-    sourceExt === targetFormat &&
-    (isOriginalQuality || quality === "source" || quality === "lossless");
+  const passThrough = canDirectPassThrough({
+    sourceExtension: media.sourceExtension,
+    targetFormat,
+    quality,
+    isOriginalQuality,
+    videoQuality,
+    audioMode,
+  });
 
   try {
-    // 1. Obtain source bytes (either from local File or CORS fetch stream)
     let sourceBytes;
     const isRemote = media.sourceType === "direct" && media.sourceUrl;
 
     if (isRemote) {
-      const fetchWeight = canPassThrough ? 99 : 40;
+      const fetchWeight = passThrough ? 99 : 40;
       onUpdate({
         stage: "downloading",
         progress: 1,
@@ -258,7 +317,7 @@ export async function processMediaClientSide({ media, targetFormat, quality, isO
         },
       });
     } else if (media.localFile) {
-      if (canPassThrough) {
+      if (passThrough) {
         const blob = media.localFile;
         onUpdate({
           stage: "completed",
@@ -272,7 +331,7 @@ export async function processMediaClientSide({ media, targetFormat, quality, isO
 
       if (media.localFile.size > MAX_WASM_INPUT_BYTES) {
         throw new Error(
-          `File size (${Math.round(media.localFile.size / (1024 * 1024))} MB) exceeds the 450 MB browser WebAssembly memory limit.`
+          `File size (${Math.round(media.localFile.size / (1024 * 1024))} MB) exceeds the 450 MB browser WebAssembly limit. Choose the source format (${media.sourceExtension || "original"}) at Original quality for direct export.`
         );
       }
 
@@ -290,8 +349,7 @@ export async function processMediaClientSide({ media, targetFormat, quality, isO
 
     if (signal.aborted) throw new ProcessingCancelledError();
 
-    // 2. If source container & quality already match target, return Blob directly
-    if (canPassThrough) {
+    if (passThrough) {
       const blob = new Blob([sourceBytes], { type: spec.mimeType });
       onUpdate({
         stage: "completed",
@@ -309,7 +367,6 @@ export async function processMediaClientSide({ media, targetFormat, quality, isO
       );
     }
 
-    // 3. Load FFmpeg WASM and convert
     const ffmpeg = await ensureFfmpegLoaded(signal, onUpdate);
     if (signal.aborted) throw new ProcessingCancelledError();
 
@@ -345,7 +402,6 @@ export async function processMediaClientSide({ media, targetFormat, quality, isO
 
     try {
       await ffmpeg.writeFile(inputName, sourceBytes, { signal });
-      // Release JS reference to sourceBytes promptly while FFmpeg owns the copy
       sourceBytes = null;
 
       onUpdate({
@@ -354,7 +410,14 @@ export async function processMediaClientSide({ media, targetFormat, quality, isO
         message: `Converting to ${targetFormat}…`,
       });
 
-      const args = buildFfmpegArgs({ inputName, outputName, targetFormat, quality });
+      const args = buildFfmpegArgs({
+        inputName,
+        outputName,
+        targetFormat,
+        quality,
+        videoQuality,
+        audioMode,
+      });
       isExecRunning = true;
       const exitCode = await ffmpeg.exec(args, -1, { signal });
       isExecRunning = false;
@@ -391,6 +454,15 @@ export async function processMediaClientSide({ media, targetFormat, quality, isO
   } catch (err) {
     if (err?.name === "AbortError" || err instanceof ProcessingCancelledError || String(err).includes("terminated")) {
       throw new ProcessingCancelledError();
+    }
+    if (err instanceof RangeError || /out of memory|memory/i.test(String(err))) {
+      try {
+        ffmpegInstance?.terminate();
+      } catch {
+        // ignore
+      }
+      ffmpegInstance = null;
+      throw new Error("Browser WebAssembly memory limit reached. Try a smaller file or lower resolution.");
     }
     throw err;
   } finally {

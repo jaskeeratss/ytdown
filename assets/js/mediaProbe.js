@@ -2,12 +2,17 @@
  * Browser-Side Media Inspection & Metadata Extraction
  * - Local files: probes real duration, dimensions, and audio/video presence via HTML5 Media APIs.
  * - Direct CORS URLs: validates MIME type via CORS HEAD/Range request and probes metadata.
- * - YouTube URLs: retrieves public metadata via YouTube's CORS-enabled oEmbed endpoint and clearly
- *   communicates why direct YouTube stream downloading requires a server-side extractor.
+ * - YouTube URLs: retrieves public metadata via YouTube's CORS-enabled oEmbed endpoint and
+ *   provides an authorised YouTube Studio / original-file import workflow.
  */
 
-import { AUDIO_EXTENSIONS, VIDEO_EXTENSIONS, buildFormatCatalog } from "./formats.js";
-import { DIRECT_MEDIA_EXTENSIONS, getExtensionFromPathname } from "./validators.js";
+import {
+  AUDIO_EXTENSIONS,
+  MAX_WASM_INPUT_BYTES,
+  VIDEO_EXTENSIONS,
+  buildFormatCatalog,
+} from "./formats.js?v=3";
+import { DIRECT_MEDIA_EXTENSIONS, getExtensionFromPathname } from "./validators.js?v=3";
 
 function inferExtensionFromMime(contentType) {
   const clean = (contentType || "").split(";")[0].trim().toLowerCase();
@@ -94,6 +99,11 @@ export async function probeLocalFile(file) {
     sourceExtension: ext ? ext.toUpperCase() : null,
   });
 
+  const sizeWarning =
+    file.size > MAX_WASM_INPUT_BYTES
+      ? `This file is ${Math.round(file.size / (1024 * 1024))} MB. Browser WebAssembly transcoding supports inputs up to 450 MB; direct export in the original format remains available.`
+      : null;
+
   return {
     sourceType: "local",
     sourceUrl: null,
@@ -107,7 +117,7 @@ export async function probeLocalFile(file) {
     sourceExtension: ext ? ext.toUpperCase() : null,
     thumbnail: null,
     downloadable: true,
-    limitationNote: null,
+    limitationNote: sizeWarning,
     formats,
   };
 }
@@ -138,6 +148,8 @@ async function inspectYoutubeOembed(validated) {
     sourceType: "youtube",
     sourceUrl: validated.normalizedUrl,
     videoId: validated.youtubeId,
+    youtubeStudioUrl: `https://studio.youtube.com/video/${validated.youtubeId}/edit`,
+    authorUrl: meta.author_url || null,
     localFile: null,
     title: meta.title || "YouTube Video",
     author: meta.author_name || "YouTube Creator",
@@ -145,7 +157,7 @@ async function inspectYoutubeOembed(validated) {
     thumbnail,
     downloadable: false,
     limitationNote:
-      "GitHub Pages static hosting cannot download YouTube media streams directly in the browser because YouTube does not grant cross-origin (CORS) stream access to third-party websites. To convert or extract audio in-browser, use a CORS-enabled direct media URL or open a local media file.",
+      "YouTube metadata retrieved. Because YouTube does not allow third-party browsers to fetch raw video/audio streams directly (CORS & platform protection), import your original video from YouTube Studio or local storage below to extract MP3 audio or convert to MP4/WEBM.",
     formats: { video: [], audio: [], hasVideo: false, hasAudio: false },
   };
 }
@@ -209,6 +221,11 @@ async function inspectRemoteMediaUrl(validated) {
     sourceExtension: ext ? ext.toUpperCase() : null,
   });
 
+  const sizeWarning =
+    fileSize && fileSize > MAX_WASM_INPUT_BYTES
+      ? `This remote file is ${Math.round(fileSize / (1024 * 1024))} MB. Direct pass-through download is supported; browser WebAssembly transcoding is limited to 450 MB.`
+      : null;
+
   return {
     sourceType: "direct",
     sourceUrl: validated.normalizedUrl,
@@ -222,7 +239,7 @@ async function inspectRemoteMediaUrl(validated) {
     sourceExtension: ext ? ext.toUpperCase() : null,
     thumbnail: null,
     downloadable: true,
-    limitationNote: null,
+    limitationNote: sizeWarning,
     formats,
   };
 }
